@@ -9,8 +9,11 @@ PORT = 24721
 METADATA_LIMIT = 1024 * 1024
 ROUTES = (
     ('GET', '/healthz'), ('GET', '/routes'), ('GET', '/active'), ('GET', '/inspection'), ('GET', '/audit'),
-    ('POST', '/plans'), ('POST', '/submit'), ('POST', '/permit'), ('POST', '/verify'), ('POST', '/seal'),
+    ('GET', '/policy'),
+    ('POST', '/plans'), ('POST', '/submit'), ('POST', '/repair'), ('POST', '/permit'), ('POST', '/verify'),
+    ('POST', '/seal'), ('POST', '/reserve'), ('POST', '/redeem'), ('POST', '/policy'),
 )
+BINARY_ROUTES = frozenset({'/submit', '/repair'})
 
 
 class RequestError(ValueError):
@@ -32,3 +35,12 @@ class Upload:
             raise RequestError('request body ended before Content-Length')
         self.remaining -= len(data)
         return data
+
+    def drain(self) -> bytes:
+        """Read the whole bounded body, as required for a binary replacement."""
+        parts = []
+        while True:
+            part = self.read()
+            if not part:
+                return b''.join(parts)
+            parts.append(part)

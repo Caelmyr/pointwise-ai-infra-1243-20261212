@@ -4,9 +4,10 @@ from collections.abc import Iterable
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from ..clearance.contracts import Presentation, Scope
+from ..clearance.contracts import Presentation, Redemption, Scope
 from ..clearance.service import Gate
 from ..intake.service import inspect
+from ..registry.contracts import RepairRequest
 from ..registry.service import Register
 from ..roster.contracts import Plan
 from ..roster.service import changes, slot_assignments
@@ -28,18 +29,37 @@ class Desk:
         plan = self.register.plan(manifest)
         return self.register.record(inspect(plan, chunks)).document()
 
-    def inspection(self, manifest: str, digest: str | None = None) -> dict:
+    def repair(self, manifest: str, digest: str, start: int, end: int, replacement: bytes) -> dict:
+        request = RepairRequest(manifest, digest, start, end, replacement)
+        return self.register.repair(request).document()
+
+    def inspection(self, manifest: str, digest: str | None = None, effective: bool = False) -> dict:
+        """Stored receipts are immutable; ``effective`` folds in accepted patches."""
+        if effective:
+            return self.register.lookup_effective(manifest, digest)
         return self.register.lookup(manifest, digest)
 
     def active(self) -> dict:
         current = self.register.active()
-        return dict(active=current.document() if current is not None else None)
+        return dict(active=current.document() if current is not None else None, policy=self.register.policy())
+
+    def policy(self) -> dict:
+        return dict(policy=self.register.policy())
+
+    def set_policy(self, policy: str) -> dict:
+        return dict(policy=self.register.set_policy(policy))
 
     def permit(self, voyage: str, manifest: str, container: str) -> dict:
         return self.gate.permit(Scope(voyage, manifest), container).document()
 
     def seal(self, voyage: str, manifest: str) -> dict:
         return self.gate.seal(Scope(voyage, manifest)).document()
+
+    def reserve(self, permit_id: str, voyage: str, manifest: str, container: str) -> dict:
+        return self.gate.reserve(Presentation(permit_id, voyage, manifest, container)).document()
+
+    def redeem(self, appointment_id: str, voyage: str, manifest: str, container: str) -> dict:
+        return self.gate.redeem(Redemption(appointment_id, voyage, manifest, container)).document()
 
     def verify(self, permit_id: str, voyage: str, manifest: str, container: str) -> dict:
         return self.gate.verify(Presentation(permit_id, voyage, manifest, container)).document()
@@ -66,9 +86,10 @@ def demo(read_size: int) -> dict:
         before = dict(previous_permit=desk.permit(older.voyage, older.manifest, old_box),
                       new_permit=desk.permit(newer.voyage, newer.manifest, box),
                       new_seal=desk.seal(newer.voyage, newer.manifest))
-        receipt = desk.submit(newer.manifest, example.current.packets)
+        start, end = example.missing_range()
+        patched = desk.repair(newer.manifest, hold['inspection']['digest'], start, end, example.replacement())
         after = dict(permit=desk.permit(newer.voyage, newer.manifest, box),
                      seal=desk.seal(newer.voyage, newer.manifest))
         reopened = Desk(path)
-        return dict(partial=hold, before=before, full_resend=receipt, after=after,
+        return dict(partial=hold, before=before, repair=patched, after=after,
                     reopened=reopened.audit(newer.manifest))

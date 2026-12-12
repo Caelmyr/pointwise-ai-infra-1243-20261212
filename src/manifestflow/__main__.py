@@ -9,6 +9,7 @@ import sys
 from .operations.contracts import PORT
 from .operations.dispatch import server
 from .operations.service import Desk, demo
+from .registry.contracts import POLICIES
 from .roster.service import parse
 from .terminal.service import bench, export_sample, fuzz
 from .wire.service import DEFAULT_READ, reads
@@ -38,6 +39,24 @@ def parser() -> argparse.ArgumentParser:
     check.add_argument('voyage')
     check.add_argument('manifest')
     check.add_argument('container')
+    repair = commands.add_parser('repair')
+    repair.add_argument('manifest')
+    repair.add_argument('digest')
+    repair.add_argument('start', type=int)
+    repair.add_argument('end', type=int)
+    repair.add_argument('file', type=Path)
+    reserve = commands.add_parser('reserve')
+    reserve.add_argument('permit_id')
+    reserve.add_argument('voyage')
+    reserve.add_argument('manifest')
+    reserve.add_argument('container')
+    redeem = commands.add_parser('redeem')
+    redeem.add_argument('appointment_id')
+    redeem.add_argument('voyage')
+    redeem.add_argument('manifest')
+    redeem.add_argument('container')
+    policy = commands.add_parser('policy')
+    policy.add_argument('setting', nargs='?', choices=POLICIES)
     commands.add_parser('audit').add_argument('manifest')
     commands.add_parser('sample').add_argument('directory', type=Path)
     commands.add_parser('demo').add_argument('--read-size', type=int, default=17)
@@ -72,14 +91,22 @@ def execute(args: argparse.Namespace) -> dict:
     if command == 'submit':
         with args.file.open('rb') as stream:
             return desk.submit(args.manifest, reads(stream, args.read_size))
+    if command == 'repair':
+        return desk.repair(args.manifest, args.digest, args.start, args.end, args.file.read_bytes())
     if command == 'inspection':
         return desk.inspection(args.manifest, args.digest)
     if command == 'permit':
         return desk.permit(args.voyage, args.manifest, args.container)
     if command == 'seal':
         return desk.seal(args.voyage, args.manifest)
+    if command == 'reserve':
+        return desk.reserve(args.permit_id, args.voyage, args.manifest, args.container)
+    if command == 'redeem':
+        return desk.redeem(args.appointment_id, args.voyage, args.manifest, args.container)
     if command == 'verify':
         return desk.verify(args.permit_id, args.voyage, args.manifest, args.container)
+    if command == 'policy':
+        return desk.policy() if args.setting is None else desk.set_policy(args.setting)
     if command == 'audit':
         return desk.audit(args.manifest)
     raise ValueError('unknown command')

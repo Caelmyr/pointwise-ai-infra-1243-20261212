@@ -7,6 +7,9 @@ from ..cargo.contracts import CONTAINER, VOYAGE
 from ..roster.contracts import MANIFEST
 
 PERMIT_ID = re.compile(r'permit-[0-9a-f]{24}')
+APPOINTMENT_ID = re.compile(r'appointment-[0-9a-f]{24}')
+PURPOSES = ('inspection',)
+KINDS = ('formal', 'temporary')
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,7 +39,8 @@ class Decision:
     def document(self) -> dict:
         if self.record is None:
             return {self.action: False, 'reason': self.reason}
-        key = 'permit' if self.action == 'issued' else 'seal'
+        key = {'issued': 'permit', 'sealed': 'seal', 'reserved': 'appointment',
+               'redeemed': 'appointment'}.get(self.action, self.action)
         return {self.action: True, key: self.record, 'replayed': self.replayed}
 
 
@@ -46,12 +50,35 @@ class Presentation:
     voyage: str
     manifest: str
     container: str
+    purpose: str = 'inspection'
 
     def __post_init__(self) -> None:
         Scope(self.voyage, self.manifest)
         check_container(self.container)
         if not isinstance(self.permit_id, str) or PERMIT_ID.fullmatch(self.permit_id) is None:
             raise ValueError('invalid permit ID')
+        if not isinstance(self.purpose, str) or not self.purpose:
+            raise ValueError('invalid purpose')
+
+    def scope(self) -> Scope:
+        return Scope(self.voyage, self.manifest)
+
+
+@dataclass(frozen=True, slots=True)
+class Redemption:
+    appointment_id: str
+    voyage: str
+    manifest: str
+    container: str
+    purpose: str = 'inspection'
+
+    def __post_init__(self) -> None:
+        Scope(self.voyage, self.manifest)
+        check_container(self.container)
+        if not isinstance(self.appointment_id, str) or APPOINTMENT_ID.fullmatch(self.appointment_id) is None:
+            raise ValueError('invalid appointment ID')
+        if not isinstance(self.purpose, str) or not self.purpose:
+            raise ValueError('invalid purpose')
 
     def scope(self) -> Scope:
         return Scope(self.voyage, self.manifest)
@@ -62,6 +89,8 @@ class Verification:
     permitted: bool
     reason: str | None
     record: dict | None = None
+    appointment: dict | None = None
 
     def document(self) -> dict:
-        return dict(permitted=self.permitted, reason=self.reason, permit=self.record)
+        return dict(permitted=self.permitted, reason=self.reason, permit=self.record,
+                    appointment=self.appointment)
