@@ -1,0 +1,10 @@
+[project]
+name = "manifestflow"
+version = "0.1.0"
+description = "CMF2 terminal manifest intake and gate register"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

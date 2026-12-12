@@ -1,0 +1,9 @@
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:24721:24721"
+    volumes:
+      - dispatch-data:/data
+volumes:
+  dispatch-data:
